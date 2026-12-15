@@ -1,4 +1,4 @@
-const CACHE_NAME="lesespiele-web-lizenzen-20261215";
+const CACHE_NAME="lesespiele-web-lizenzen-miau-20261216";
 const PREVIOUS_CACHE="lesespiele-web-finde-fehler-20261121";
 const UPDATED_FILES=new Set(["./impressum.html",
  "./native-layout.css","./native-layout.js","./assets/button-sport.png","./assets/button-abenteuer.png","./assets/button-maerchen.png",
