@@ -1,6 +1,6 @@
-const CACHE_NAME="lesespiele-web-finde-fehler-20261121";
-const PREVIOUS_CACHE="lesespiele-web-belohnungsanzeige-20261121";
-const UPDATED_FILES=new Set([
+const CACHE_NAME="lesespiele-web-lizenzen-miau-20261216";
+const PREVIOUS_CACHE="lesespiele-web-finde-fehler-20261121";
+const UPDATED_FILES=new Set(["./impressum.html",
  "./native-layout.css","./native-layout.js","./assets/button-sport.png","./assets/button-abenteuer.png","./assets/button-maerchen.png",
  "./dice-rewards.js","./wuerfeln-maerchen.html","./wuerfeln-freizeit.html","./wuerfeln-sport.html",
  "./dice-owl-animation.js","./assets/eule-bildfolge.webp",
