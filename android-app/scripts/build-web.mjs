@@ -30,7 +30,7 @@ for (const name of await readdir(source)) {
       .replace('Offline-Paket wird vorbereitet …', 'Alle Spiele sind in dieser App enthalten und offline verfügbar.');
     await writeFile(path.join(target, 'home.html'), text);
   } else if (name.endsWith('.html')) {
-    const from = sharedGamePages.has(name) ? shared : source;
+    const from = (sharedGamePages.has(name) || name === 'impressum.html') ? shared : source;
     let text = paidMarkup(await readFile(path.join(from, name), 'utf8'));
     if (from === shared) {
       // The native build supplies its layout and image map below.
