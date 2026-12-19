@@ -1,6 +1,6 @@
 {
   "packageId": "de.heikeamthor.lesespiele",
-  "versionCode": 31,
-  "versionName": "1.1.29",
-  "note": "Prüffassung mit offline lesbaren Softwarelizenzen. Versionscode vor einem Upload in der Play Console abgleichen."
+  "versionCode": 32,
+  "versionName": "1.1.30",
+  "note": "Erwachsenenbereich in allen Spielauswahlmenüs erreichbar, Google-Play-Entwicklerseite verlinkt. Versionscode vor einem Upload in der Play Console abgleichen."
 }

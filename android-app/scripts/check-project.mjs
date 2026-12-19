@@ -25,8 +25,9 @@ for (const name of await readdir(new URL('../www/', import.meta.url))) {
   assert.ok(!['beforeinstallprompt', 'web-install.js', 'web-install.css'].some(marker => text.includes(marker)), 'Web-Installation im nativen Paket: ' + name);
   const externalLinks=checkExternalLinks(name,text);
   for (const ref of text.matchAll(/(?:src|href)=["']([^"']+)["']/g)) {
+    if (externalLinks.has(ref[1])) continue; // Check the complete approved URL, including its query.
     const value = ref[1].split(/[?#]/)[0];
-    if (!value || value.includes('${') || value.startsWith('data:') || value.startsWith('javascript:') || value.startsWith('mailto:') || value.startsWith('tel:') || externalLinks.has(value)) continue;
+    if (!value || value.includes('${') || value.startsWith('data:') || value.startsWith('javascript:') || value.startsWith('mailto:') || value.startsWith('tel:')) continue;
     await access(new URL('../www/' + value.replace(/^\.\//, ''), import.meta.url));
   }
 }
