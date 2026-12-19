@@ -28,3 +28,22 @@ test('Für Erwachsene ist in der Haupt- und Spielauswahl, nicht in laufenden Spi
   }
   assert.match(html,/history\.pushState\(\{game:id\},'', '#spiel-'\+id\);dispatchEvent\(new PopStateEvent\('popstate'\)\)/);
 });
+
+test('Versionierte Web-Skripte stimmen mit den gemeinsamen Quellen überein und sind offline gelistet', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = path => readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const html=read('home.html'), sw=read('sw.js');
+  const scripts=['native-runtime','web-update'];
+  for(const name of scripts){
+    const file=html.match(new RegExp('<script src="\\./'+name+'-(\\d+\\.\\d+\\.\\d+)\\.js"'))?.[1];
+    assert.ok(file,name);
+    const versioned=name+'-'+file+'.js';
+    assert.equal(read(versioned),read(name+'.js'));
+    assert.ok(sw.includes('"./'+versioned+'"'));
+  }
+  if(process.env.CI){
+    const generated=read('android-app/www/home.html');
+    assert.match(generated,/<script src="\.\/native-runtime\.js"><\/script>/);
+    assert.doesNotMatch(generated,/native-runtime-\d|web-update(?:-\d|\.js)/);
+  }
+});
