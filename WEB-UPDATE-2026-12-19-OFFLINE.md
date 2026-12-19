@@ -17,3 +17,7 @@ Live-Test mit 1.1.32 erreichte bei rund 64 MB Cachebelegung erneut QuotaExceeded
 ## Web 1.1.34 – alternativer Offline-Speicher
 
 Live 1.1.33: Browser meldet trotz komprimierten Daten weiterhin QuotaExceededError bei etwa 63 MB Belegung. Ein eigener, auf diese App-URL begrenzter IndexedDB-Speicher übernimmt Dateien, die nicht mehr in CacheStorage passen. Der Worker liest beide Speicher und berücksichtigt sie in der Vollständigkeitsprüfung. Bei einem tatsächlich originweiten Speicherlimit kann auch der alternative Speicher scheitern; die App zeigt dies an und lässt die Fortsetzung zu. Der Browser-Test erzwingt QuotaExceededError für eine große Spieldatei und verifiziert den echten IndexedDB-Abruf offline per SHA-256.
+
+## Web 1.1.35 – verlustfreie Bilddateien
+
+Live 1.1.34: Auch IndexedDB teilt offenbar die ungewöhnlich niedrige Speichergrenze des Cloud-Browsers. Zwei große PNG-Dateien werden ausschließlich für den Offline-Cache durch lossless WebP ersetzt; Originale und Darstellungen in der App bleiben erhalten. Für beide Varianten stimmen sämtliche RGBA-Pixel und Abmessungen überein. Märchen-Spielfeld 4.178.888 → 2.606.524 Bytes; Vogelflug-Atlas 723.678 → 199.598 Bytes. Zusammen 2.096.444 Bytes eingespart. Andere Dateien bleiben unverändert. Browser-Test prüft Pixelgleichheit, Offline-Prüfsummen, bestehende Cache-Migration und Ersatzspeicher.
