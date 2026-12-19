@@ -25,7 +25,7 @@ export function mountNavigation() {
     label.textContent = profiles.active() ? 'Profil: ' + profiles.active().name : 'Noch kein Profil gewählt';
     const adult = document.getElementById('adultOpen');
     if (adult) adult.hidden = true;
-    bar.querySelector('#appAdults').hidden = !!location.hash && location.hash !== '#home';
+    bar.querySelector('#appAdults').hidden = !['', '#home', '#dice', '#stories', '#crazy'].includes(location.hash);
     bar.querySelector('#appGoHome').hidden = !location.hash || location.hash === '#home';
   }
   const resize = new ResizeObserver(() => document.documentElement.style.setProperty('--app-navigation-height', bar.getBoundingClientRect().height + 'px'));

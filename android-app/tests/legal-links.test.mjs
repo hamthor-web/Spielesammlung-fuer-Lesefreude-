@@ -23,15 +23,20 @@ test('Ein statischer Rechtslink erlaubt keinen fetch zum gleichen Ziel',()=>{
  assert.throws(()=>checkExternalLinks('datenschutz.html',link+`<script>fetch('${url}')</script>`),/Externe Laufzeitadresse/);
 });
 
-test('Website der Entwicklerin ist nur im Erwachsenenbereich verlinkt; lokale Rechtstexte und E-Mail bleiben erhalten',()=>{
+test('Google Play und Website sind nur im Erwachsenenbereich verlinkt; lokale Rechtstexte und E-Mail bleiben erhalten',()=>{
  const paths=['../../home.html'];
  if(process.env.CI) paths.push('../www/home.html');
  const website='https://lesespiele.heike-amthor.de/';
+ const play='https://play.google.com/store/apps/developer?id=Heike+Amthor&amp;utm_source=emea_Med';
  for(const path of paths){
   const html=readFileSync(new URL(path,import.meta.url),'utf8');
   const panel=html.match(/<dialog\b[^>]*id="adultPanel"[^>]*>([\s\S]*?)<\/dialog>/)?.[1];
   assert.ok(panel);
-  assert.ok(panel.includes('Weitere Spiele der Entwicklerin'));
+  assert.ok(panel.includes(`<a class="adult-link" href="${play}" target="_blank" rel="noopener noreferrer">Weitere Spiele der Entwicklerin (Google Play)</a>`));
+  assert.equal(html.split(play).length,2);
+  assert.ok(checkExternalLinks('home.html',html).has(play));
+  assert.throws(()=>checkExternalLinks('wuerfeln-sport.html',`<a href="${play}" target="_blank" rel="noopener noreferrer">Google Play</a>`),/Nicht freigegebener/);
+  assert.throws(()=>checkExternalLinks('home.html',`<a href="${play.replace('Heike+Amthor','Anderer+Anbieter')}" target="_blank" rel="noopener noreferrer">Google Play</a>`),/Nicht freigegebener/);
   assert.match(panel,/<a class="adult-link" href="https:\/\/lesespiele\.heike-amthor\.de\/" target="_blank" rel="noopener noreferrer">Website der Entwicklerin<\/a>/);
   assert.equal(html.split(website).length,2);
   assert.ok(checkExternalLinks('home.html',html).has(website));

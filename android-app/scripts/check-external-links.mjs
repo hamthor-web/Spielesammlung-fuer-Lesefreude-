@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 const legalLinks={
-  'home.html':new Set(['https://lesespiele.heike-amthor.de/']),
+  'home.html':new Set(['https://lesespiele.heike-amthor.de/','https://play.google.com/store/apps/developer?id=Heike+Amthor&amp;utm_source=emea_Med']),
   'impressum.html':new Set(['https://lesespiele.heike-amthor.de/','https://lesespiele.heike-amthor.de/impressum','https://lesespiele.heike-amthor.de/datenschutz']),
   'datenschutz.html':new Set(['https://lesespiele.heike-amthor.de/datenschutz'])
 };
