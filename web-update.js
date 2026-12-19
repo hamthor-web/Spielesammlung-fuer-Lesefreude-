@@ -1,30 +1,86 @@
 (() => {
- const version='1.1.30';let reloaded=false;
- const tell=text=>{const el=document.getElementById('offlineStatus');if(el)el.textContent=text};
- addEventListener('DOMContentLoaded',()=>{
-  const panel=document.getElementById('adultPanel');if(panel){const p=document.createElement('p');p.textContent='Web-Version '+version;panel.append(p)}
- });
- if(!('serviceWorker' in navigator)){tell('Für Offline-Spiele bitte diese Seite über HTTPS öffnen.');return;}
- navigator.serviceWorker.addEventListener('message',event=>{
-  if(event.data?.type==='OFFLINE_STATUS')tell(event.data.ready?'Alle Spiele sind auf diesem Gerät offline bereit.':'Offline-Paket wird vorbereitet ('+event.data.completed+' von '+event.data.total+'). Bitte die Seite geöffnet lassen.');
- });
- addEventListener('load',async()=>{
+ const version="1.1.31",expected="lesespiele-web-offline-20261219-v4";
+ let reg=null,reloaded=false,paused=false,timer=null,failed=false,retry=null,finished=false;
+ const statusEl=()=>document.getElementById("offlineStatus");
+ const tell=text=>{const el=statusEl();if(el)el.textContent=text};
+ function ensureRetry(){
+  const el=statusEl();
+  if(!el||retry)return;
+  retry=document.createElement("button");
+  retry.type="button";retry.id="offlineRetry";retry.hidden=true;retry.style.display="none";
+  retry.textContent="Offline-Download fortsetzen";
+  retry.onclick=()=>resume();
+  el.insertAdjacentElement("afterend",retry);
+ }
+ function showRetry(show){ensureRetry();if(retry){retry.hidden=!show;retry.style.display=show?"":"none"}}
+ function failure(message){
+  failed=true;paused=true;clearTimeout(timer);timer=null;
+  tell("Offline-Download unterbrochen: "+message+". Bereits geladene Dateien bleiben erhalten.");
+  showRetry(true);
+ }
+ function schedule(){
+  if(paused||finished||timer!==null)return;
+  if(!navigator.onLine){paused=true;tell("Offline-Download pausiert. Bitte erneut mit dem Internet verbinden.");showRetry(true);return}
+  timer=setTimeout(()=>{
+   timer=null;
+   if(!paused&&!finished)reg?.active?.postMessage({type:"OFFLINE_PREPARE"});
+  },50);
+ }
+ function check(){reg?.active?.postMessage({type:"OFFLINE_STATUS"})}
+ function watch(worker){
+  if(!worker)return;
+  worker.addEventListener("statechange",()=>{
+   if(worker.state==="activated")check();
+   if(worker.state==="redundant"&&!finished&&!failed)failure("Die App konnte das Offline-Grundpaket nicht installieren");
+  });
+ }
+ async function start(){
+  if(!("serviceWorker" in navigator)){failure("Dieser Browser unterstützt keine Service Worker");return}
+  tell("Offline-Paket wird geprüft. Bitte die App geöffnet lassen.");
   try{
-   tell('Offline-Paket wird geprüft. Bitte beim ersten Öffnen online bleiben.');
-   const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
-   const check=()=>reg.active?.postMessage({type:'OFFLINE_STATUS'});
-   const watch=worker=>worker?.addEventListener('statechange',()=>{
-    if(worker.state==='activated')check();
-    if(worker.state==='redundant')tell('Offline-Paket konnte nicht vollständig geladen werden. Bitte mit Internet erneut öffnen.');
-   });
-   watch(reg.installing);reg.addEventListener('updatefound',()=>watch(reg.installing));
-   addEventListener('online',()=>{check();reg.update().catch(()=>{})});
-   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    check();
-    // Never interrupt a game. A safe return to the selection loads the new version.
-    if(!reloaded&&navigator.serviceWorker.controller&&!location.hash.startsWith('#spiel-')&&!location.hash.startsWith('#intro-')&&document.getElementById('home')){reloaded=true;location.reload()}
-   });
-   await reg.update().catch(()=>{});check();
-  }catch{tell('Offline-Paket konnte nicht vollständig geladen werden. Bitte später mit Internet erneut öffnen.')}
- },{once:true});
+   if(!reg||(!reg.active&&!reg.installing&&!reg.waiting)){
+    reg=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+    watch(reg.installing);
+    reg.addEventListener("updatefound",()=>watch(reg.installing));
+   }
+   if(reg.active&&!reg.installing&&navigator.onLine){try{await reg.update()}catch(error){console.warn("Offline-Aktualisierung:",error)}}
+   check();
+  }catch(error){failure((error.name||"Fehler")+": "+(error.message||"Anmeldung fehlgeschlagen"))}
+ }
+ function resume(){
+  paused=false;failed=false;finished=false;showRetry(false);
+  start();
+ }
+ addEventListener("DOMContentLoaded",()=>{
+  ensureRetry();
+  const panel=document.getElementById("adultPanel");
+  if(panel){const p=document.createElement("p");p.textContent="Web-Version "+version;panel.append(p)}
+ });
+ if("serviceWorker" in navigator){
+  navigator.serviceWorker.addEventListener("message",event=>{
+   const data=event.data;
+   if(data?.version!==expected)return;
+   if(data.type==="OFFLINE_ERROR"){failure(data.reason||"Unbekannter Fehler");return}
+   if(data.type!=="OFFLINE_STATUS")return;
+   if(data.errors?.length){
+    const first=data.errors[0];failure(first.file+" ("+first.reason+")");return;
+   }
+   if(data.ready){finished=true;paused=false;failed=false;clearTimeout(timer);timer=null;showRetry(false);tell("Alle Spiele sind auf diesem Gerät offline bereit.");return}
+   if(!paused){
+    tell("Offline-Paket wird vorbereitet ("+data.completed+" von "+data.total+"). Bitte die App geöffnet lassen.");
+    showRetry(false);schedule();
+   }
+  });
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+   paused=false;failed=false;finished=false;showRetry(false);check();
+   // Never interrupt a running game or intro.
+   if(!reloaded&&navigator.serviceWorker.controller&&!location.hash.startsWith("#spiel-")&&!location.hash.startsWith("#intro-")&&document.getElementById("home")){
+    reloaded=true;location.reload();
+   }
+  });
+ }
+ addEventListener("online",()=>{if(!finished)resume()});
+ addEventListener("offline",()=>{if(!finished){paused=true;clearTimeout(timer);timer=null;tell("Offline-Download pausiert. Bitte erneut mit dem Internet verbinden.");showRetry(true)}});
+ if(document.readyState==="complete")start();
+ else addEventListener("load",start,{once:true});
 })();

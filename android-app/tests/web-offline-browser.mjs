@@ -1,0 +1,72 @@
+// Run from the repository root in the web-offline GitHub workflow.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+const root=process.cwd();
+const prefix='/Spielesammlung-fuer-Lesefreude-/';
+const manifest=await readFile(path.join(root,'sw.js'),'utf8');
+const files=JSON.parse(manifest.match(/const FILES=(\[[^\n]*\]);/)[1]);
+const asset='assets/eule-ast-freizeit.webp';
+assert.ok(files.includes('./'+asset));
+let failures=0;
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.gif':'image/gif','.avif':'image/avif','.txt':'text/plain; charset=utf-8'};
+const server=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://127.0.0.1');
+ if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
+ const relative=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html';
+ const file=path.resolve(root,relative);
+ if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
+ if(relative==='.nojekyll'){res.writeHead(404).end();return}
+ if(relative===asset&&failures<3){failures++;res.writeHead(503).end('simulated transient network failure');return}
+ try{
+   const bytes=await readFile(file);
+   res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':bytes.length,'Cache-Control':'no-cache'});
+   res.end(bytes);
+ }catch{res.writeHead(404).end()}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base='http://127.0.0.1:'+server.address().port+prefix;
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({serviceWorkers:'allow'});
+ const page=await context.newPage();
+ page.on('console',message=>{if(message.type()==='error')console.log('browser:',message.text())});
+ await page.goto(base+'home.html',{waitUntil:'domcontentloaded'});
+ // Real first installation: three identical HTTP failures must pause only the batch.
+ await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('HTTP 503'),null,{timeout:120000});
+ const failText=await page.locator('#offlineStatus').textContent();
+ assert.ok(failText.includes(asset),failText);
+ const partial=await page.evaluate(async()=>{
+  const keys=await caches.keys();
+  const cache=await caches.open(keys.find(k=>k.startsWith('lesespiele-web-offline-')));
+  return (await cache.keys()).length;
+ });
+ assert.ok(partial>2&&partial<files.length,partial);
+ // Close and reopen the page to prove completed files survive browser navigation.
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('Alle Spiele sind auf diesem Gerät offline bereit.'),null,{timeout:120000});
+ assert.equal(failures,3);
+ const counts=await page.evaluate(async()=>{
+  const keys=await caches.keys(),cache=await caches.open(keys.find(k=>k.startsWith('lesespiele-web-offline-')));
+  return (await cache.keys()).length;
+ });
+ assert.equal(counts,files.length);
+ // Network really disabled, not just a static list or mock: request every file from the active worker.
+ await context.setOffline(true);
+ const results=await page.evaluate(async paths=>{
+   const missing=[];let next=0;
+   async function run(){while(next<paths.length){const file=paths[next++];try{const res=await fetch(file);if(!res.ok)missing.push(file+' '+res.status);else await res.arrayBuffer()}catch(error){missing.push(file+' '+error.message)}}}
+   await Promise.all(Array.from({length:6},run));return missing;
+ },files);
+ assert.deepEqual(results,[]);
+ await page.goto(base+'?offline-test=1',{waitUntil:'domcontentloaded'});
+ await page.waitForURL(/home\.html/,{timeout:15000});
+ const nameInput=page.locator('.profile-create input');
+ if(await nameInput.isVisible()){await nameInput.fill('Offline-Test');await page.locator('.profile-create button').click()}
+ await page.locator('#appAdults').click();
+ await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('Alle Spiele sind auf diesem Gerät offline bereit.'),null,{timeout:15000});
+ console.log('PASS: offline install, exact failing file, resume after reload, all '+files.length+' cached assets, app start with network disabled');
+ await context.close();
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
