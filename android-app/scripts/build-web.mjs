@@ -25,7 +25,9 @@ for (const name of await readdir(source)) {
       .replace(/<link rel="(?:manifest|apple-touch-icon)"[^>]*>/g, '')
       .replace(/<meta name="apple-mobile-web-app-capable"[^>]*>/g, '')
       .replace(/<link rel="stylesheet" href="\.\/web-install\.css">/g, '')
-      .replace(/<script src="\.\/(?:web-install|web-update|image-paths)\.js"[^>]*><\/script>/g, '')
+      // Versioned web-only URLs avoid old service-worker and browser cache entries. Android keeps its local generated bundle.
+      .replace(/<script src="\.\/native-runtime(?:-\d+\.\d+\.\d+)?\.js"><\/script>/g, '<script src="./native-runtime.js"></script>')
+      .replace(/<script src="\.\/(?:web-install|web-update(?:-\d+\.\d+\.\d+)?|image-paths)\.js"[^>]*><\/script>/g, '')
       .replace(/<script src="\.\/lite-view\.js"><\/script>/g, '')
       .replace('Offline-Paket wird vorbereitet …', 'Alle Spiele sind in dieser App enthalten und offline verfügbar.');
     await writeFile(path.join(target, 'home.html'), text);
