@@ -13,3 +13,7 @@ Live-Browser meldete in Version 1.1.31 QuotaExceededError (zu wenig Offline-Spei
 ## Web 1.1.33 – verlustfreie Speicheroptimierung
 
 Live-Test mit 1.1.32 erreichte bei rund 64 MB Cachebelegung erneut QuotaExceededError. Cacheeinträge werden nun soweit sinnvoll verlustfrei gzip-komprimiert, beim Abruf durch den Worker exakt wiederhergestellt. Bestehende kompatible Cachedateien werden vor dem Fortsetzen nach Möglichkeit ebenfalls komprimiert. Browser ohne CompressionStream verwenden weiterhin unkomprimierte Einträge. Keine Bildqualität, Inhalte oder Profile geändert. Browser-Test vergleicht bei ausgeschaltetem Netzwerk die SHA-256-Prüfsumme jeder einzelnen Datei mit dem Repository und misst die gespeicherte Größe.
+
+## Web 1.1.34 – alternativer Offline-Speicher
+
+Live 1.1.33: Browser meldet trotz komprimierten Daten weiterhin QuotaExceededError bei etwa 63 MB Belegung. Ein eigener, auf diese App-URL begrenzter IndexedDB-Speicher übernimmt Dateien, die nicht mehr in CacheStorage passen. Der Worker liest beide Speicher und berücksichtigt sie in der Vollständigkeitsprüfung. Bei einem tatsächlich originweiten Speicherlimit kann auch der alternative Speicher scheitern; die App zeigt dies an und lässt die Fortsetzung zu. Der Browser-Test erzwingt QuotaExceededError für eine große Spieldatei und verifiziert den echten IndexedDB-Abruf offline per SHA-256.
