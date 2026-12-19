@@ -5,3 +5,7 @@ Ausgangsproblem: Live-Infobox meldete einen unvollständigen Offline-Download. D
 Korrektur: Kleines Grundpaket vor Aktivierung, weitere Offline-Dateien in fortsetzbaren Gruppen von 16. Bereits gespeicherte Dateien und Spielstände bleiben erhalten. Fehler zeigen Datei und Ursache, und ein Fortsetzen-Knopf ist verfügbar. Frühere kompatible Cache-Pakete bleiben bis zur vollständigen neuen Offline-Version verfügbar. Der leere GitHub-Deploymentmarker .nojekyll ist nicht Teil des Offline-Spiels. Kein Ändern der eigentlichen Spiele.
 
 Web-Version 1.1.31; Android 1.1.30 bleibt unverändert. Browser- und Unit-Test prüfen Neuinstallation, simulierten HTTP-Fehler, Wiederaufnahme und Offline-Start.
+
+## Web 1.1.32 – konkrete Live-Diagnose und Speicher-Korrektur
+
+Live-Browser meldete in Version 1.1.31 QuotaExceededError (zu wenig Offline-Speicher) beim Laden von `native-runtime-1.1.30.js`. Die öffentliche Datei selbst war vorhanden. Neue Worker-Aktivierung ohne zusätzlichen Paketdownload, Deduplizierung redundanter Cache-Einträge nur innerhalb dieser App-URL, unveränderte Dateien direkt aus kompatiblen Vorgängercaches nutzen. Änderungsdateien zählen nur aus dem aktuellen Cache; keine falsche Fertigmeldung. Profile und Spielstände bleiben vollständig unangetastet. Bei weiterhin zu geringem Speicher zeigt die App, wenn vom Browser unterstützt, die belegte und zugelassene Speichermenge an. Browser-Test simuliert doppelte Vorgängercaches, echte Offline-Navigation und einen unterbrochenen Download; zusätzlicher Unit-Test begrenzt den Cache-Speicher künstlich.

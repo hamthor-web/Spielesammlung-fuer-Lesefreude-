@@ -1,5 +1,5 @@
 (() => {
- const version="1.1.31",expected="lesespiele-web-offline-20261219-v4";
+ const version="1.1.32",expected="lesespiele-web-offline-20261219-v5";
  let reg=null,reloaded=false,paused=false,timer=null,failed=false,retry=null,finished=false;
  const statusEl=()=>document.getElementById("offlineStatus");
  const tell=text=>{const el=statusEl();if(el)el.textContent=text};
@@ -17,6 +17,11 @@
   failed=true;paused=true;clearTimeout(timer);timer=null;
   tell("Offline-Download unterbrochen: "+message+". Bereits geladene Dateien bleiben erhalten.");
   showRetry(true);
+  if(message.includes("Nicht genügend Offline-Speicher")&&navigator.storage?.estimate){
+   navigator.storage.estimate().then(({usage,quota})=>{
+    const el=statusEl();if(failed&&el?.textContent.includes(message)&&Number.isFinite(usage)&&Number.isFinite(quota))el.textContent+=" Browser-Speicher: ca. "+Math.round(usage/1e6)+" von "+Math.round(quota/1e6)+" MB belegt.";
+   }).catch(()=>{});
+  }
  }
  function schedule(){
   if(paused||finished||timer!==null)return;
