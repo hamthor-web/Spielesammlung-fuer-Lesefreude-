@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 
 const legalLinks={
+  'home.html':new Set(['https://lesespiele.heike-amthor.de/']),
   'impressum.html':new Set(['https://lesespiele.heike-amthor.de/','https://lesespiele.heike-amthor.de/impressum','https://lesespiele.heike-amthor.de/datenschutz']),
   'datenschutz.html':new Set(['https://lesespiele.heike-amthor.de/datenschutz'])
 };
 
 export function checkExternalLinks(name,text){
-  // Only explicitly approved, user-initiated legal links may leave the local app.
+  // Only explicitly approved, user-initiated adult-area and legal links may leave the local app.
   const links=new Set();
   for(const match of text.matchAll(/<a\b[^>]*>/gi)){
     const tag=match[0],url=tag.match(/\bhref=["'](https?:\/\/[^"']+)["']/i)?.[1];
