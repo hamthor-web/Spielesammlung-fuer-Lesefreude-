@@ -18,6 +18,7 @@ const server=http.createServer(async(req,res)=>{
  const relative=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html';
  const file=path.resolve(root,relative);
  if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
+ if(relative==='seed.html'){res.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><title>Cache test</title>');return}
  if(relative==='.nojekyll'){res.writeHead(404).end();return}
  if(relative===asset&&failures<3){failures++;res.writeHead(503).end('simulated transient network failure');return}
  try{
@@ -33,6 +34,15 @@ try{
  const context=await browser.newContext({serviceWorkers:'allow'});
  const page=await context.newPage();
  page.on('console',message=>{if(message.type()==='error')console.log('browser:',message.text())});
+ // Simulate an existing device with two duplicate earlier offline packages.
+ await page.goto(base+'seed.html');
+ const seeded=['./icon-192.png','./start-wiese.png','./kachel-wuerfeln.webp','./kachel-geschichten.webp'];
+ await page.evaluate(async paths=>{
+  const first=await caches.open('lesespiele-web-offline-20261219-v4');
+  const second=await caches.open('lesespiele-web-erwachsene-links-20261219-v3');
+  for(const file of paths){const url=new URL(file,location.href);const response=await fetch(url);await first.put(url,response.clone());await second.put(url,response)}
+  localStorage.setItem('offline-test-existing-profile','must survive');
+ },seeded);
  await page.goto(base+'home.html',{waitUntil:'domcontentloaded'});
  // Real first installation: three identical HTTP failures must pause only the batch.
  await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('HTTP 503'),null,{timeout:120000});
@@ -40,7 +50,7 @@ try{
  assert.ok(failText.includes(asset),failText);
  const partial=await page.evaluate(async()=>{
   const keys=await caches.keys();
-  const cache=await caches.open(keys.find(k=>k.startsWith('lesespiele-web-offline-')));
+  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v5'));
   return (await cache.keys()).length;
  });
  assert.ok(partial>2&&partial<files.length,partial);
@@ -49,10 +59,18 @@ try{
  await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('Alle Spiele sind auf diesem Gerät offline bereit.'),null,{timeout:120000});
  assert.equal(failures,3);
  const counts=await page.evaluate(async()=>{
-  const keys=await caches.keys(),cache=await caches.open(keys.find(k=>k.startsWith('lesespiele-web-offline-')));
-  return (await cache.keys()).length;
+  const seen=new Set();let duplicates=0;
+  for(const name of (await caches.keys()).filter(n=>n.startsWith('lesespiele-web-'))){
+   const cache=await caches.open(name);
+   for(const request of await cache.keys()){if(seen.has(request.url))duplicates++;seen.add(request.url)}
+  }
+  const current=await caches.open('lesespiele-web-offline-20261219-v5');
+  return {total:seen.size,duplicates,current:(await current.keys()).length,profile:localStorage.getItem('offline-test-existing-profile')};
  });
- assert.equal(counts,files.length);
+ assert.equal(counts.total,files.length);
+ assert.equal(counts.duplicates,0);
+ assert.equal(counts.current,files.length-seeded.length);
+ assert.equal(counts.profile,'must survive');
  // Network really disabled, not just a static list or mock: request every file from the active worker.
  await context.setOffline(true);
  const results=await page.evaluate(async paths=>{
@@ -67,6 +85,6 @@ try{
  if(await nameInput.isVisible()){await nameInput.fill('Offline-Test');await page.locator('.profile-create button').click()}
  await page.locator('#appAdults').click();
  await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('Alle Spiele sind auf diesem Gerät offline bereit.'),null,{timeout:15000});
- console.log('PASS: offline install, exact failing file, resume after reload, all '+files.length+' cached assets, app start with network disabled');
+ console.log('PASS: duplicate cache cleanup, reusable old entries, profile retained, exact failing file, resume after reload, all '+files.length+' cached assets, app start with network disabled');
  await context.close();
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
