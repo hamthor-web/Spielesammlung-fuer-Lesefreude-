@@ -3,38 +3,79 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-test('Web-Update lädt neue Skripte und nutzt bei fehlenden alten Assets einen vollständigen Vorgängercache', async () => {
-  const full = readFileSync(new URL('../../sw.js',import.meta.url), 'utf8');
-  const files = ['./home.html','./native-runtime-1.1.30.js','./web-update-1.1.30.js','./start-wiese.png','./icon-192.png'];
-  const source = full.replace(/const FILES=\[[^\n]*\];/, 'const FILES='+JSON.stringify(files)+';');
-  const base='https://test.invalid/app/';
-  const key=f=>new URL(f,base).href;
-  const newName=source.match(/const CACHE_NAME="([^"]+)"/)[1];
-  const [recent,older]=JSON.parse(source.match(/const PREVIOUS_CACHES=(\[[^\n]*?\]);/)[1]);
-  const stores=new Map([[recent,new Map([[key('./home.html'),{ok:true,body:'alt'}],[key('./start-wiese.png'),{ok:true,body:'Bild'}]])],[older,new Map([[key('./icon-192.png'),{ok:true,body:'Icon'}]])]]);
-  const caches={has:async name=>stores.has(name),open:async name=>{
-    if(!stores.has(name))stores.set(name,new Map());
-    const m=stores.get(name);
-    return {match:async url=>m.get(url),put:async(url,r)=>m.set(url,r)};
-  }};
-  const listeners={},counts=new Map();
+const full=readFileSync(new URL('../../sw.js',import.meta.url),'utf8');
+const files=['./home.html','./web-update-1.1.31.js','./failing.png','./icon-192.png','./start-wiese.png'];
+const core=files.slice(0,2);
+const source=full.replace(/const FILES=\[[^\n]*\];/,'const FILES='+JSON.stringify(files)+';')
+  .replace(/const CORE_FILES=\[[^\n]*\];/,'const CORE_FILES='+JSON.stringify(core)+';')
+  .replace('const BATCH_SIZE=16;','const BATCH_SIZE=2;');
+const base='https://test.invalid/app/';
+const key=f=>new URL(f,base).href;
+const newName=source.match(/const CACHE_NAME="([^"]+)"/)[1];
+const [recent,older]=JSON.parse(source.match(/const PREVIOUS_CACHES=(\[[^\n]*?\]);/)[1]);
+function harness(){
+ const stores=new Map([[recent,new Map([[key('./home.html'),{ok:true,status:200,body:'alt'}],[key('./start-wiese.png'),{ok:true,status:200,body:'Bild'}]])],[older,new Map([[key('./icon-192.png'),{ok:true,status:200,body:'Icon'}]])]]);
+ const caches={has:async name=>stores.has(name),keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name),open:async name=>{
+   if(!stores.has(name))stores.set(name,new Map());
+   const m=stores.get(name);
+   return {keys:async()=>[...m.keys()],match:async url=>m.get(url),put:async(url,r)=>m.set(url,r)};
+ }};
+ const counts=new Map();
+ let fail=true;
+ const fetch=async url=>{
+   counts.set(url,(counts.get(url)||0)+1);
+   if(url.endsWith('failing.png')&&fail)return {ok:false,status:503};
+   return {ok:true,status:200,body:'neu'};
+ };
+ function worker(){
+  const listeners={},published=[];
   let skipped=false;
-  const self={location:{href:base+'sw.js',pathname:'/app/sw.js'},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped=true}};
-  const fetch=async url=>{
-    counts.set(url,(counts.get(url)||0)+1);
-    // Ein einmalig fehlgeschlagener Download darf die Offline-Installation nicht blockieren.
-    if(url.endsWith('web-update-1.1.30.js')&&counts.get(url)===1)throw Error('Netz kurz getrennt');
-    return {ok:true,body:'neu'};
-  };
-  vm.runInNewContext(source,{URL,self,caches,fetch,setTimeout:fn=>fn()});
-  let install; listeners.install({waitUntil:p=>{install=p}});
-  await install;
-  assert.equal(skipped,true);
-  const updated=stores.get(newName);
-  for(const name of files.slice(0,3))assert.equal(updated.get(key(name)).body,'neu');
-  assert.equal(updated.get(key('./start-wiese.png')).body,'Bild');
-  assert.equal(updated.get(key('./icon-192.png')).body,'Icon');
-  assert.equal(counts.get(key('./web-update-1.1.30.js')),2);
-  assert.equal(counts.has(key('./start-wiese.png')),false);
-  assert.equal(counts.has(key('./icon-192.png')),false);
+  const self={location:{href:base+'sw.js',pathname:'/app/sw.js'},addEventListener:(type,fn)=>listeners[type]=fn,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{},matchAll:async()=>[{url:base+'home.html',postMessage:info=>published.push(info)}]}};
+  vm.runInNewContext(source,{URL,self,caches,fetch,AbortController,setTimeout:(fn,delay)=>delay<30000?fn():1,clearTimeout:()=>{}});
+  async function send(type,data){
+   let promise,info;
+   listeners[type]({data,source:{postMessage:x=>{info=x}},waitUntil:p=>{promise=p}});
+   await promise;return info;
+  }
+  return {send,published,get skipped(){return skipped}};
+ }
+ return {stores,counts,worker,setFail:value=>{fail=value}};
+}
+test('Schnelle Grundinstallation, fortsetzbare Batches, genaue Fehler, alte Pakete bis zur Vollständigkeit erhalten',async()=>{
+ const h=harness(),w=h.worker();
+ await w.send('install');
+ assert.equal(w.skipped,true);
+ assert.equal(h.stores.get(newName).size,2);
+ assert.equal(h.stores.get(newName).get(key('./home.html')).body,'neu');
+ assert.equal(h.stores.has(recent),true);
+ await w.send('activate');
+ assert.equal(w.published.at(-1).ready,false);
+ let status=await w.send('message',{type:'OFFLINE_PREPARE'});
+ assert.equal(status.ready,false);
+ assert.equal(status.completed,3);
+ assert.equal(status.errors[0].file,'./failing.png');
+ assert.equal(status.errors[0].reason,'HTTP 503');
+ assert.equal(h.counts.get(key('./failing.png')),3);
+ assert.ok(h.stores.has(recent)&&h.stores.has(older));
+ // A fresh worker after an interruption uses the same successful Cache Storage entries.
+ h.setFail(false);
+ const restarted=h.worker();
+ status=await restarted.send('message',{type:'OFFLINE_PREPARE'});
+ assert.equal(status.ready,true);
+ assert.equal(status.completed,5);
+ assert.equal(h.stores.get(newName).get(key('./icon-192.png')).body,'Icon');
+ assert.equal(h.stores.get(newName).get(key('./start-wiese.png')).body,'Bild');
+ assert.equal(h.counts.get(key('./failing.png')),4);
+ assert.equal(h.counts.has(key('./icon-192.png')),false);
+ assert.equal(h.counts.has(key('./start-wiese.png')),false);
+ assert.equal(h.stores.has(recent),false);
+ assert.equal(h.stores.has(older),false);
+});
+test('Vollständigkeitsliste enthält alle Grunddateien und keine GitHub-Deploymentmarker',()=>{
+ const all=JSON.parse(full.match(/const FILES=(\[[^\n]*\]);/)[1]);
+ const start=JSON.parse(full.match(/const CORE_FILES=(\[[^\n]*\]);/)[1]);
+ assert.equal(new Set(all).size,all.length);
+ assert.ok(!all.includes('./.nojekyll'));
+ assert.ok(start.every(f=>all.includes(f)));
+ assert.ok(all.includes('./web-update-1.1.31.js'));
 });

@@ -1,0 +1,31 @@
+name: Web Offline - Browser-Prüfung
+on:
+  push:
+    paths:
+      - 'sw.js'
+      - 'web-update*.js'
+      - 'home.html'
+      - 'index.html'
+      - 'android-app/tests/web-cache.test.mjs'
+      - 'android-app/tests/web-offline-browser.mjs'
+      - '.github/workflows/web-offline-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Service worker unit tests
+        run: env -u CI node --test android-app/tests/web-cache.test.mjs android-app/tests/navigation.test.mjs android-app/tests/legal-links.test.mjs
+      - name: Install Chromium test browser
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Fresh install, failure recovery and real offline start
+        run: node android-app/tests/web-offline-browser.mjs
