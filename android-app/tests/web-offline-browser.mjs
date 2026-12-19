@@ -1,6 +1,7 @@
 // Run from the repository root in the web-offline GitHub workflow.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -36,10 +37,10 @@ try{
  page.on('console',message=>{if(message.type()==='error')console.log('browser:',message.text())});
  // Simulate an existing device with two duplicate earlier offline packages.
  await page.goto(base+'seed.html');
- const seeded=['./icon-192.png','./start-wiese.png','./kachel-wuerfeln.webp','./kachel-geschichten.webp'];
+ const seeded=['./icon-192.png','./start-wiese.png','./kachel-wuerfeln.webp','./kachel-geschichten.webp','./wuerfeln-sport.html'];
  await page.evaluate(async paths=>{
-  const first=await caches.open('lesespiele-web-offline-20261219-v4');
-  const second=await caches.open('lesespiele-web-erwachsene-links-20261219-v3');
+  const first=await caches.open('lesespiele-web-offline-20261219-v5');
+  const second=await caches.open('lesespiele-web-offline-20261219-v4');
   for(const file of paths){const url=new URL(file,location.href);const response=await fetch(url);await first.put(url,response.clone());await second.put(url,response)}
   localStorage.setItem('offline-test-existing-profile','must survive');
  },seeded);
@@ -50,7 +51,7 @@ try{
  assert.ok(failText.includes(asset),failText);
  const partial=await page.evaluate(async()=>{
   const keys=await caches.keys();
-  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v5'));
+  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v6'));
   return (await cache.keys()).length;
  });
  assert.ok(partial>2&&partial<files.length,partial);
@@ -59,25 +60,29 @@ try{
  await page.waitForFunction(()=>document.querySelector('#offlineStatus')?.textContent.includes('Alle Spiele sind auf diesem Gerät offline bereit.'),null,{timeout:120000});
  assert.equal(failures,3);
  const counts=await page.evaluate(async()=>{
-  const seen=new Set();let duplicates=0;
+  const seen=new Set();let duplicates=0,bytes=0,packed=0;
   for(const name of (await caches.keys()).filter(n=>n.startsWith('lesespiele-web-'))){
    const cache=await caches.open(name);
-   for(const request of await cache.keys()){if(seen.has(request.url))duplicates++;seen.add(request.url)}
+   for(const request of await cache.keys()){if(seen.has(request.url))duplicates++;seen.add(request.url);const res=await cache.match(request);bytes+=(await res.arrayBuffer()).byteLength;if(res.headers.get("X-Lesespiele-Cache-Encoding")==="gzip")packed++}
   }
-  const current=await caches.open('lesespiele-web-offline-20261219-v5');
-  return {total:seen.size,duplicates,current:(await current.keys()).length,profile:localStorage.getItem('offline-test-existing-profile')};
+  const current=await caches.open('lesespiele-web-offline-20261219-v6');
+  return {total:seen.size,duplicates,bytes,packed,current:(await current.keys()).length,profile:localStorage.getItem('offline-test-existing-profile')};
  });
  assert.equal(counts.total,files.length);
  assert.equal(counts.duplicates,0);
  assert.equal(counts.current,files.length-seeded.length);
  assert.equal(counts.profile,'must survive');
+ assert.ok(counts.packed>0);
+ assert.ok(counts.bytes<64_000_000,JSON.stringify(counts));
+ console.log('Offline storage bytes:',counts.bytes,'compressed entries:',counts.packed);
  // Network really disabled, not just a static list or mock: request every file from the active worker.
  await context.setOffline(true);
+ const expected=await Promise.all(files.map(async file=>({file,hash:createHash("sha256").update(await readFile(path.join(root,file))).digest("hex")})));
  const results=await page.evaluate(async paths=>{
    const missing=[];let next=0;
-   async function run(){while(next<paths.length){const file=paths[next++];try{const res=await fetch(file);if(!res.ok)missing.push(file+' '+res.status);else await res.arrayBuffer()}catch(error){missing.push(file+' '+error.message)}}}
+   async function run(){while(next<paths.length){const {file,hash}=paths[next++];try{const res=await fetch(file);if(!res.ok)missing.push(file+' '+res.status);else {const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await res.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');if(actual!==hash)missing.push(file+' byte mismatch')}}catch(error){missing.push(file+' '+error.message)}}}
    await Promise.all(Array.from({length:6},run));return missing;
- },files);
+ },expected);
  assert.deepEqual(results,[]);
  await page.goto(base+'?offline-test=1',{waitUntil:'domcontentloaded'});
  await page.waitForURL(/home\.html/,{timeout:15000});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const full=readFileSync(new URL('../../sw.js',import.meta.url),'utf8');
-const files=['./home.html','./web-update-1.1.32.js','./failing.png','./icon-192.png','./start-wiese.png'];
+const files=['./home.html','./web-update-1.1.33.js','./failing.png','./icon-192.png','./start-wiese.png'];
 const source=full.replace(/const FILES=\[[^\n]*\];/,'const FILES='+JSON.stringify(files)+';')
   .replace(/const CORE_FILES=\[[^\n]*\];/,'const CORE_FILES='+JSON.stringify(files.slice(0,2))+';')
   .replace('const BATCH_SIZE=16;','const BATCH_SIZE=2;');
@@ -75,5 +75,19 @@ test('Vollständigkeitsliste enthält alle Grunddateien und keine GitHub-Deploym
  const all=JSON.parse(full.match(/const FILES=(\[[^\n]*\]);/)[1]);
  const start=JSON.parse(full.match(/const CORE_FILES=(\[[^\n]*\]);/)[1]);
  assert.equal(new Set(all).size,all.length);assert.ok(!all.includes('./.nojekyll'));
- assert.ok(start.every(f=>all.includes(f)));assert.ok(all.includes('./web-update-1.1.32.js'));
+ assert.ok(start.every(f=>all.includes(f)));assert.ok(all.includes('./web-update-1.1.33.js'));
+});
+
+test('Gzip im Cache gibt exakt die ursprünglichen Bytes und den MIME-Typ zurück',async()=>{
+ const {packResponse,unpackResponse}=vm.runInNewContext(full+';({packResponse,unpackResponse})',{URL,self:{location:{href:base+'sw.js'},addEventListener(){}},CompressionStream,DecompressionStream,Response,Headers,Blob});
+ const original=Buffer.from('Lesen, entdecken, erzählen – äöü! '.repeat(4000));
+ const response=new Response(original,{headers:{'Content-Type':'text/html;charset=utf-8','Content-Length':original.length,'Content-Encoding':'gzip'}});
+ const packed=await packResponse(response);
+ assert.equal(packed.headers.get('X-Lesespiele-Cache-Encoding'),'gzip');
+ assert.ok((await packed.clone().arrayBuffer()).byteLength<original.length/4);
+ const restored=unpackResponse(packed);
+ assert.equal(restored.headers.get('Content-Type'),'text/html;charset=utf-8');
+ assert.equal(restored.headers.get('X-Lesespiele-Cache-Encoding'),null);
+ assert.equal(restored.headers.get('Content-Encoding'),null);
+ assert.deepEqual(Buffer.from(await restored.arrayBuffer()),original);
 });
