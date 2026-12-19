@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const full=readFileSync(new URL('../../sw.js',import.meta.url),'utf8');
-const files=['./home.html','./web-update-1.1.33.js','./failing.png','./icon-192.png','./start-wiese.png'];
+const files=['./home.html','./web-update-1.1.34.js','./failing.png','./icon-192.png','./start-wiese.png'];
 const source=full.replace(/const FILES=\[[^\n]*\];/,'const FILES='+JSON.stringify(files)+';')
   .replace(/const CORE_FILES=\[[^\n]*\];/,'const CORE_FILES='+JSON.stringify(files.slice(0,2))+';')
   .replace('const BATCH_SIZE=16;','const BATCH_SIZE=2;');
@@ -75,7 +75,7 @@ test('Vollständigkeitsliste enthält alle Grunddateien und keine GitHub-Deploym
  const all=JSON.parse(full.match(/const FILES=(\[[^\n]*\]);/)[1]);
  const start=JSON.parse(full.match(/const CORE_FILES=(\[[^\n]*\]);/)[1]);
  assert.equal(new Set(all).size,all.length);assert.ok(!all.includes('./.nojekyll'));
- assert.ok(start.every(f=>all.includes(f)));assert.ok(all.includes('./web-update-1.1.33.js'));
+ assert.ok(start.every(f=>all.includes(f)));assert.ok(all.includes('./web-update-1.1.34.js'));
 });
 
 test('Gzip im Cache gibt exakt die ursprünglichen Bytes und den MIME-Typ zurück',async()=>{

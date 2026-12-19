@@ -23,7 +23,10 @@ const server=http.createServer(async(req,res)=>{
  if(relative==='.nojekyll'){res.writeHead(404).end();return}
  if(relative===asset&&failures<3){failures++;res.writeHead(503).end('simulated transient network failure');return}
  try{
-   const bytes=await readFile(file);
+   let bytes=await readFile(file);
+   if(relative==='sw.js')bytes=Buffer.concat([Buffer.from(
+     'const realPut=Cache.prototype.put;Cache.prototype.put=function(request,response){if(String(request.url||request).endsWith("/wuerfeln-maerchen.html"))return Promise.reject(new DOMException("Test CacheStorage limit","QuotaExceededError"));return realPut.call(this,request,response)};\n'
+   ),bytes]);
    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':bytes.length,'Cache-Control':'no-cache'});
    res.end(bytes);
  }catch{res.writeHead(404).end()}
@@ -39,8 +42,8 @@ try{
  await page.goto(base+'seed.html');
  const seeded=['./icon-192.png','./start-wiese.png','./kachel-wuerfeln.webp','./kachel-geschichten.webp','./wuerfeln-sport.html'];
  await page.evaluate(async paths=>{
-  const first=await caches.open('lesespiele-web-offline-20261219-v5');
-  const second=await caches.open('lesespiele-web-offline-20261219-v4');
+  const first=await caches.open('lesespiele-web-offline-20261219-v6');
+  const second=await caches.open('lesespiele-web-offline-20261219-v5');
   for(const file of paths){const url=new URL(file,location.href);const response=await fetch(url);await first.put(url,response.clone());await second.put(url,response)}
   localStorage.setItem('offline-test-existing-profile','must survive');
  },seeded);
@@ -51,7 +54,7 @@ try{
  assert.ok(failText.includes(asset),failText);
  const partial=await page.evaluate(async()=>{
   const keys=await caches.keys();
-  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v6'));
+  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v7'));
   return (await cache.keys()).length;
  });
  assert.ok(partial>2&&partial<files.length,partial);
@@ -65,16 +68,26 @@ try{
    const cache=await caches.open(name);
    for(const request of await cache.keys()){if(seen.has(request.url))duplicates++;seen.add(request.url);const res=await cache.match(request);bytes+=(await res.arrayBuffer()).byteLength;if(res.headers.get("X-Lesespiele-Cache-Encoding")==="gzip")packed++}
   }
-  const current=await caches.open('lesespiele-web-offline-20261219-v6');
-  return {total:seen.size,duplicates,bytes,packed,current:(await current.keys()).length,profile:localStorage.getItem('offline-test-existing-profile')};
+  const current=await caches.open('lesespiele-web-offline-20261219-v7');
+  const overflow=await new Promise((resolve,reject)=>{
+   const open=indexedDB.open('lesespiele-offline-overflow:'+location.pathname.replace(/home\.html$/,''));
+   open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{const db=open.result,tx=db.transaction('files','readonly'),store=tx.objectStore('files');const keys=store.getAllKeys(),rows=store.getAll();tx.oncomplete=()=>{resolve({keys:keys.result,rows:rows.result});db.close()};tx.onabort=()=>reject(tx.error)}
+  });
+  for(let i=0;i<overflow.keys.length;i++){
+    const url=overflow.keys[i].split('|')[1],row=overflow.rows[i];if(seen.has(url))duplicates++;seen.add(url);bytes+=row.body.byteLength;
+    if(row.headers.some(([k,v])=>k==='x-lesespiele-cache-encoding'&&v==='gzip'))packed++;
+  }
+  return {total:seen.size,duplicates,bytes,packed,overflow:overflow.keys,current:(await current.keys()).length,profile:localStorage.getItem('offline-test-existing-profile')};
  });
  assert.equal(counts.total,files.length);
  assert.equal(counts.duplicates,0);
- assert.equal(counts.current,files.length-seeded.length);
+ assert.equal(counts.current+counts.overflow.length,files.length-seeded.length);
+ assert.ok(counts.overflow.some(key=>key.endsWith("wuerfeln-maerchen.html")),JSON.stringify(counts));
  assert.equal(counts.profile,'must survive');
  assert.ok(counts.packed>0);
  assert.ok(counts.bytes<64_000_000,JSON.stringify(counts));
- console.log('Offline storage bytes:',counts.bytes,'compressed entries:',counts.packed);
+ console.log('Offline storage bytes:',counts.bytes,'compressed entries:',counts.packed,'IndexedDB overflow entries:',counts.overflow.length);
  // Network really disabled, not just a static list or mock: request every file from the active worker.
  await context.setOffline(true);
  const expected=await Promise.all(files.map(async file=>({file,hash:createHash("sha256").update(await readFile(path.join(root,file))).digest("hex")})));
