@@ -1,6 +1,6 @@
 {
   "packageId": "de.heikeamthor.lesespiele",
-  "versionCode": 32,
-  "versionName": "1.1.30",
-  "note": "Erwachsenenbereich in allen Spielauswahlmenüs erreichbar, Google-Play-Entwicklerseite verlinkt. Versionscode vor einem Upload in der Play Console abgleichen."
+  "versionCode": 33,
+  "versionName": "1.1.31",
+  "note": "Verrücktes Fußballspiel: Zusatzsuche ist vor dem Abschluss verbindlich. Versionscode vor einem Upload in der Play Console abgleichen."
 }
