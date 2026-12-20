@@ -66,7 +66,7 @@ try{
  assert.ok(failText.includes(asset),failText);
  const partial=await page.evaluate(async()=>{
   const keys=await caches.keys();
-  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v9'));
+  const cache=await caches.open(keys.find(k=>k==='lesespiele-web-offline-20261219-v10'));
   return (await cache.keys()).length;
  });
  assert.ok(partial>2&&partial<files.length,partial);
@@ -80,7 +80,7 @@ try{
    const cache=await caches.open(name);
    for(const request of await cache.keys()){if(seen.has(request.url))duplicates++;seen.add(request.url);const res=await cache.match(request);bytes+=(await res.arrayBuffer()).byteLength;if(res.headers.get("X-Lesespiele-Cache-Encoding")==="gzip")packed++}
   }
-  const current=await caches.open('lesespiele-web-offline-20261219-v9');
+  const current=await caches.open('lesespiele-web-offline-20261219-v10');
   const overflow=await new Promise((resolve,reject)=>{
    const open=indexedDB.open('lesespiele-offline-overflow:'+location.pathname.replace(/home\.html$/,''));
    open.onerror=()=>reject(open.error);
