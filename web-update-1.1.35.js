@@ -1,5 +1,5 @@
 (() => {
- const version="1.1.35",expected="lesespiele-web-offline-20261219-v8";
+ const version="1.1.36",expected="lesespiele-web-offline-20261219-v9";
  let reg=null,reloaded=false,paused=false,timer=null,failed=false,retry=null,finished=false;
  const statusEl=()=>document.getElementById("offlineStatus");
  const tell=text=>{const el=statusEl();if(el)el.textContent=text};
