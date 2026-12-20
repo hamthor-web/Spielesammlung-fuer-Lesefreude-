@@ -1,4 +1,4 @@
-name: Android 1.1.31 - Test APK und unsigniertes Play AAB
+name: Android 1.1.32 - Test APK und unsigniertes Play AAB
 
 on:
   push:
@@ -48,11 +48,11 @@ jobs:
       - name: Record SHA256 and copy deliverables
         run: |
           mkdir -p deliverables
-          cp android/app/build/outputs/bundle/unsignedRelease/app-unsignedRelease.aab deliverables/Lesespiele-Play-1.1.31-unsigned.aab
-          cp android/app/build/outputs/apk/debug/app-debug.apk deliverables/Lesespiele-Test-1.1.31.apk
+          cp android/app/build/outputs/bundle/unsignedRelease/app-unsignedRelease.aab deliverables/Lesespiele-Play-1.1.32-unsigned.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk deliverables/Lesespiele-Test-1.1.32.apk
           (cd deliverables && sha256sum *.aab *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Lesespiele-Android-1.1.31
+          name: Lesespiele-Android-1.1.32
           path: android-app/deliverables/*
           retention-days: 30
