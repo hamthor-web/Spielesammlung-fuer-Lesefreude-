@@ -40,10 +40,10 @@ android {
     buildTypes {
         debug {
             // Install alongside the published app; local previews never replace it.
-            applicationIdSuffix ".webtest"
+            applicationIdSuffix ".vollversiontest"
             versionNameSuffix "-test"
-            resValue "string", "app_name", "Lesespiele Test"
-            resValue "string", "title_activity_main", "Lesespiele Test"
+            resValue "string", "app_name", "Lesespiele Vollversion TEST"
+            resValue "string", "title_activity_main", "Lesespiele Vollversion TEST"
         }
         release {
             if (signingReady) signingConfig signingConfigs.release
