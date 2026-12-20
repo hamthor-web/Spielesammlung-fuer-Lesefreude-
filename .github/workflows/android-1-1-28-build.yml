@@ -45,14 +45,23 @@ jobs:
         run: npm run android:aab:unsigned
       - name: Build separate debug test APK
         run: npm run android:debug
-      - name: Record SHA256 and copy deliverables
+      - name: Verify APK package identity and separate deliverables
         run: |
-          mkdir -p deliverables
-          cp android/app/build/outputs/bundle/unsignedRelease/app-unsignedRelease.aab deliverables/Lesespiele-Play-1.1.32-unsigned.aab
-          cp android/app/build/outputs/apk/debug/app-debug.apk deliverables/Lesespiele-Test-1.1.32.apk
-          (cd deliverables && sha256sum *.aab *.apk > SHA256SUMS.txt)
+          mkdir -p deliverables/test deliverables/play
+          cp android/app/build/outputs/bundle/unsignedRelease/app-unsignedRelease.aab deliverables/play/Lesespiele-Play-1.1.32-unsigned.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk deliverables/test/Lesespiele-Vollversion-TEST-1.1.32.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging deliverables/test/Lesespiele-Vollversion-TEST-1.1.32.apk > deliverables/test/APK-Metadaten.txt
+          grep -F "package: name='de.heikeamthor.lesespiele.vollversiontest' versionCode='34' versionName='1.1.32-test'" deliverables/test/APK-Metadaten.txt
+          grep -F "application-label:'Lesespiele Vollversion TEST'" deliverables/test/APK-Metadaten.txt
+          (cd deliverables/test && sha256sum *.apk > SHA256SUMS.txt)
+          (cd deliverables/play && sha256sum *.aab > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v6
         with:
-          name: Lesespiele-Android-1.1.32
-          path: android-app/deliverables/*
+          name: Lesespiele-Vollversion-TEST-1.1.32
+          path: android-app/deliverables/test/*
+          retention-days: 30
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Lesespiele-Play-1.1.32-unsigned
+          path: android-app/deliverables/play/*
           retention-days: 30
